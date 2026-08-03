@@ -4,9 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite --port 18706",
+    "dev": "vite --port 22001",
     "build": "tsc && vite build",
-    "preview": "vite preview --host 127.0.0.1 --port 18706"
+    "preview": "vite preview --host 127.0.0.1 --port 22001"
   },
   "dependencies": {
     "dexie": "^4.0.11",

@@ -5,10 +5,10 @@ export default defineConfig({
   plugins: [react()],
   server: {
     host: '127.0.0.1',
-    port: 18706,
+    port: 22001,
   },
   preview: {
     host: '127.0.0.1',
-    port: 18706,
+    port: 22001,
   },
 });
