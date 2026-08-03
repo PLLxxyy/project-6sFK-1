@@ -1,28 +1,54 @@
 import { MapPin } from 'lucide-react';
-import { useMemo, useState } from 'react';
-import { EmptyState, StatusBadge, Timeline } from '../components/common';
+import { useEffect, useMemo, useState } from 'react';
+import { useLocation } from 'react-router-dom';
+import { EmptyState, StatusBadge, StatusFilterBar, Timeline } from '../components/common';
 import { useFilters } from '../hooks/useFilters';
 import { useShipmentStore } from '../stores/shipmentStore';
 import { Shipment, TrackingEvent } from '../types';
 import { SHIPMENT_STATUS_LABELS, TRANSPORT_MODE_LABELS, ShipmentStatus } from '../types/enums';
 import { formatDateTime } from '../utils/date';
 import { formatWeight } from '../utils/formatWeight';
+import { projectToPercent } from '../utils/mapProjection';
 
 type ShipmentFilter = ShipmentStatus | 'All';
+
+interface ShipmentFocusState {
+  shipmentId?: string;
+  status?: ShipmentStatus;
+}
 
 export function ShipmentMonitor() {
   const shipments = useShipmentStore((state) => state.shipments);
   const trackingEvents = useShipmentStore((state) => state.trackingEvents);
+  const location = useLocation();
   const { active, setActive } = useFilters<ShipmentFilter>('All');
+  const [selectedId, setSelectedId] = useState<string>();
+  const [focusedId, setFocusedId] = useState<string>();
+
+  useEffect(() => {
+    const focus = (location.state as ShipmentFocusState | null) ?? undefined;
+    if (focus?.status) setActive(focus.status);
+    if (focus?.shipmentId) {
+      setSelectedId(focus.shipmentId);
+      setFocusedId(focus.shipmentId);
+    }
+    // 仅在进入页面时应用一次钻取状态，之后筛选与选中完全由用户驱动
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const filteredShipments = useMemo(
     () => (active === 'All' ? shipments : shipments.filter((shipment) => shipment.status === active)),
     [active, shipments],
   );
-  const [selectedId, setSelectedId] = useState<string>();
   const selected = filteredShipments.find((shipment) => shipment.id === selectedId) ?? filteredShipments[0];
   const selectedEvents = trackingEvents
     .filter((event) => event.shipmentId === selected?.id)
     .sort((a, b) => new Date(a.time).getTime() - new Date(b.time).getTime());
+
+  useEffect(() => {
+    if (!selected) return;
+    document.querySelector(`[data-shipment-id="${selected.id}"]`)?.scrollIntoView({ block: 'nearest' });
+  }, [selected]);
 
   return (
     <div className="space-y-6" data-page="shipments">
@@ -34,17 +60,19 @@ export function ShipmentMonitor() {
         <p>按状态切换运单池，查看物流时间线和当前位置点。</p>
       </header>
 
-      <div className="flex flex-wrap gap-2">
-        <FilterButton active={active === 'All'} onClick={() => setActive('All')} label={`全部 ${shipments.length}`} />
-        {Object.values(ShipmentStatus).map((status) => (
-          <FilterButton
-            active={active === status}
-            key={status}
-            label={`${SHIPMENT_STATUS_LABELS[status]} ${shipments.filter((shipment) => shipment.status === status).length}`}
-            onClick={() => setActive(status)}
-          />
-        ))}
-      </div>
+      <StatusFilterBar
+        active={active}
+        onChange={(value) => {
+          setActive(value);
+          setFocusedId(undefined);
+        }}
+        options={Object.values(ShipmentStatus).map((status) => ({
+          value: status,
+          label: SHIPMENT_STATUS_LABELS[status],
+          count: shipments.filter((shipment) => shipment.status === status).length,
+        }))}
+        total={shipments.length}
+      />
 
       <section className="grid gap-5 xl:grid-cols-[1.1fr_0.9fr]">
         <article className="panel overflow-hidden">
@@ -61,8 +89,12 @@ export function ShipmentMonitor() {
               filteredShipments.map((shipment) => (
                 <button
                   className={`data-row grid-cols-[1.1fr_0.8fr_0.7fr_0.8fr] ${selected?.id === shipment.id ? 'is-selected' : ''}`}
+                  data-shipment-id={shipment.id}
                   key={shipment.id}
-                  onClick={() => setSelectedId(shipment.id)}
+                  onClick={() => {
+                    setSelectedId(shipment.id);
+                    setFocusedId(undefined);
+                  }}
                   type="button"
                 >
                   <span>
@@ -78,21 +110,13 @@ export function ShipmentMonitor() {
           </div>
         </article>
 
-        <ShipmentDetail shipment={selected} events={selectedEvents} />
+        <ShipmentDetail highlighted={selected?.id === focusedId} shipment={selected} events={selectedEvents} />
       </section>
     </div>
   );
 }
 
-function FilterButton({ active, label, onClick }: { active: boolean; label: string; onClick: () => void }) {
-  return (
-    <button className={`filter-button ${active ? 'is-active' : ''}`} onClick={onClick} type="button">
-      {label}
-    </button>
-  );
-}
-
-function ShipmentDetail({ shipment, events }: { shipment?: Shipment; events: TrackingEvent[] }) {
+function ShipmentDetail({ highlighted = false, shipment, events }: { highlighted?: boolean; shipment?: Shipment; events: TrackingEvent[] }) {
   if (!shipment) {
     return <EmptyState title="暂无运单" description="模拟数据加载后会展示运单详情。" />;
   }
@@ -121,11 +145,8 @@ function ShipmentDetail({ shipment, events }: { shipment?: Shipment; events: Tra
         </div>
         <div className="relative mt-4 h-44 overflow-hidden rounded-md border border-line map-grid">
           <span
-            className="absolute h-4 w-4 rounded-full border-2 border-white bg-red-600 shadow-lg"
-            style={{
-              left: `${((shipment.currentLocation.lng - 100) / 28) * 100}%`,
-              top: `${(1 - (shipment.currentLocation.lat - 20) / 24) * 100}%`,
-            }}
+            className={`absolute h-4 w-4 rounded-full border-2 border-white bg-red-600 shadow-lg ${highlighted ? 'animate-pulse ring-4 ring-red-400/70' : ''}`}
+            style={projectToPercent(shipment.currentLocation)}
           />
         </div>
         <p className="mt-3 text-xs text-muted">

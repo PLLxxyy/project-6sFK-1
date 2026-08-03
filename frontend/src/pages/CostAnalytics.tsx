@@ -1,6 +1,8 @@
 import { BadgeDollarSign, CircleAlert, ReceiptText } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import { EChart, CostPieChart } from '../components/charts';
 import { AlertBanner, StatCard } from '../components/common';
+import { ANOMALY_DISPLAY_SIZE, UNIT_COST_ANOMALY_THRESHOLD } from '../constants/businessRules';
 import { useChartTheme } from '../hooks/useChartTheme';
 import { useCostStore } from '../stores/costStore';
 import { useShipmentStore } from '../stores/shipmentStore';
@@ -10,6 +12,7 @@ import { formatDate } from '../utils/date';
 export function CostAnalytics() {
   const costs = useCostStore((state) => state.costs);
   const shipments = useShipmentStore((state) => state.shipments);
+  const navigate = useNavigate();
   const theme = useChartTheme();
   const totalCost = costs.reduce((sum, cost) => sum + cost.amount, 0);
   const avgCost = shipments.length ? Math.round(totalCost / shipments.length) : 0;
@@ -21,7 +24,7 @@ export function CostAnalytics() {
       unitCost: shipment.weightKg ? shipmentCost / shipment.weightKg : 0,
     };
   });
-  const anomalies = costByShipment.filter((item) => item.unitCost > 2.2).slice(0, 4);
+  const anomalies = costByShipment.filter((item) => item.unitCost > UNIT_COST_ANOMALY_THRESHOLD).slice(0, ANOMALY_DISPLAY_SIZE);
 
   const monthlyBuckets = new Map<string, number>();
   costs.forEach((cost) => {
@@ -109,11 +112,23 @@ export function CostAnalytics() {
       </header>
 
       {anomalies.length > 0 ? (
-        <AlertBanner
-          tone="danger"
-          title={`异常成本 ${anomalies.length} 单`}
-          message={`${anomalies[0].shipment.waybillNo} 单位成本 ¥${anomalies[0].unitCost.toFixed(2)}/kg，高于监控阈值。`}
-        />
+        <div
+          className="cursor-pointer transition-transform hover:-translate-y-0.5"
+          onClick={() =>
+            navigate('/shipments', {
+              state: { shipmentId: anomalies[0].shipment.id, status: anomalies[0].shipment.status },
+            })
+          }
+          role="button"
+          tabIndex={0}
+          title="点击钻取到运输监控查看该运单"
+        >
+          <AlertBanner
+            tone="danger"
+            title={`异常成本 ${anomalies.length} 单`}
+            message={`${anomalies[0].shipment.waybillNo} 单位成本 ¥${anomalies[0].unitCost.toFixed(2)}/kg，高于监控阈值。`}
+          />
+        </div>
       ) : null}
 
       <section className="grid gap-4 md:grid-cols-3">

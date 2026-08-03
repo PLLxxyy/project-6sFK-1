@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { TOP_RANKING_SIZE } from '../../constants/businessRules';
 import { useChartTheme } from '../../hooks/useChartTheme';
 import { WarehouseCapacity } from '../../types';
 import { EChart } from './EChart';
@@ -11,9 +12,9 @@ export function WarehouseHeatmap({ warehouses }: WarehouseHeatmapProps) {
   const theme = useChartTheme();
 
   const option = useMemo(() => {
-    const warehouseNames = warehouses.slice(0, 10).map((warehouse) => warehouse.name.replace('枢纽', ''));
+    const warehouseNames = warehouses.slice(0, TOP_RANKING_SIZE).map((warehouse) => warehouse.name.replace('枢纽', ''));
     const zoneNames = warehouses[0]?.zones.map((zone) => zone.name) ?? [];
-    const values = warehouses.slice(0, 10).flatMap((warehouse, warehouseIndex) =>
+    const values = warehouses.slice(0, TOP_RANKING_SIZE).flatMap((warehouse, warehouseIndex) =>
       warehouse.zones.map((zone, zoneIndex) => [warehouseIndex, zoneIndex, zone.occupancyRate]),
     );
 
