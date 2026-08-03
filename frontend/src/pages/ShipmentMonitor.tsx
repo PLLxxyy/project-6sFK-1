@@ -1,7 +1,8 @@
 import { MapPin } from 'lucide-react';
-import { useMemo, useState } from 'react';
-import { EmptyState, StatusBadge, Timeline } from '../components/common';
-import { useFilters } from '../hooks/useFilters';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { EmptyState, StatusBadge, StatusFilterGroup, Timeline } from '../components/common';
+import { projectGeoPoint } from '../constants/mapProjection';
 import { useShipmentStore } from '../stores/shipmentStore';
 import { Shipment, TrackingEvent } from '../types';
 import { SHIPMENT_STATUS_LABELS, TRANSPORT_MODE_LABELS, ShipmentStatus } from '../types/enums';
@@ -10,19 +11,69 @@ import { formatWeight } from '../utils/formatWeight';
 
 type ShipmentFilter = ShipmentStatus | 'All';
 
+function isShipmentStatus(value: string | null): value is ShipmentStatus {
+  return value !== null && Object.values(ShipmentStatus).includes(value as ShipmentStatus);
+}
+
 export function ShipmentMonitor() {
   const shipments = useShipmentStore((state) => state.shipments);
   const trackingEvents = useShipmentStore((state) => state.trackingEvents);
-  const { active, setActive } = useFilters<ShipmentFilter>('All');
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  const statusParam = searchParams.get('status');
+  const waybillParam = searchParams.get('waybill');
+  const active: ShipmentFilter = isShipmentStatus(statusParam) ? statusParam : 'All';
+
   const filteredShipments = useMemo(
     () => (active === 'All' ? shipments : shipments.filter((shipment) => shipment.status === active)),
     [active, shipments],
   );
-  const [selectedId, setSelectedId] = useState<string>();
+
+  const [selectedId, setSelectedId] = useState<string | undefined>(waybillParam ?? undefined);
+  const rowRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
+  const drillHandledRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!waybillParam || drillHandledRef.current === waybillParam) {
+      return;
+    }
+    const targetInList = filteredShipments.some((shipment) => shipment.id === waybillParam);
+    if (!targetInList) {
+      return;
+    }
+    setSelectedId(waybillParam);
+    drillHandledRef.current = waybillParam;
+    const frame = requestAnimationFrame(() => {
+      rowRefs.current.get(waybillParam)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [waybillParam, filteredShipments]);
+
   const selected = filteredShipments.find((shipment) => shipment.id === selectedId) ?? filteredShipments[0];
+  const isDrillTarget = !!waybillParam && selected?.id === waybillParam;
   const selectedEvents = trackingEvents
     .filter((event) => event.shipmentId === selected?.id)
     .sort((a, b) => new Date(a.time).getTime() - new Date(b.time).getTime());
+
+  const handleFilterChange = (value: ShipmentFilter) => {
+    const next = new URLSearchParams(searchParams);
+    if (value === 'All') {
+      next.delete('status');
+    } else {
+      next.set('status', value);
+    }
+    setSearchParams(next, { replace: true });
+  };
+
+  const handleSelectShipment = (id: string) => {
+    setSelectedId(id);
+    if (waybillParam) {
+      const next = new URLSearchParams(searchParams);
+      next.delete('waybill');
+      setSearchParams(next, { replace: true });
+      drillHandledRef.current = null;
+    }
+  };
 
   return (
     <div className="space-y-6" data-page="shipments">
@@ -34,17 +85,13 @@ export function ShipmentMonitor() {
         <p>按状态切换运单池，查看物流时间线和当前位置点。</p>
       </header>
 
-      <div className="flex flex-wrap gap-2">
-        <FilterButton active={active === 'All'} onClick={() => setActive('All')} label={`全部 ${shipments.length}`} />
-        {Object.values(ShipmentStatus).map((status) => (
-          <FilterButton
-            active={active === status}
-            key={status}
-            label={`${SHIPMENT_STATUS_LABELS[status]} ${shipments.filter((shipment) => shipment.status === status).length}`}
-            onClick={() => setActive(status)}
-          />
-        ))}
-      </div>
+      <StatusFilterGroup<ShipmentStatus>
+        statuses={Object.values(ShipmentStatus)}
+        labels={SHIPMENT_STATUS_LABELS}
+        items={shipments}
+        active={active}
+        onChange={handleFilterChange}
+      />
 
       <section className="grid gap-5 xl:grid-cols-[1.1fr_0.9fr]">
         <article className="panel overflow-hidden">
@@ -60,9 +107,16 @@ export function ShipmentMonitor() {
             ) : (
               filteredShipments.map((shipment) => (
                 <button
+                  ref={(element) => {
+                    if (element) {
+                      rowRefs.current.set(shipment.id, element);
+                    } else {
+                      rowRefs.current.delete(shipment.id);
+                    }
+                  }}
                   className={`data-row grid-cols-[1.1fr_0.8fr_0.7fr_0.8fr] ${selected?.id === shipment.id ? 'is-selected' : ''}`}
                   key={shipment.id}
-                  onClick={() => setSelectedId(shipment.id)}
+                  onClick={() => handleSelectShipment(shipment.id)}
                   type="button"
                 >
                   <span>
@@ -78,21 +132,13 @@ export function ShipmentMonitor() {
           </div>
         </article>
 
-        <ShipmentDetail shipment={selected} events={selectedEvents} />
+        <ShipmentDetail shipment={selected} events={selectedEvents} highlight={isDrillTarget} />
       </section>
     </div>
   );
 }
 
-function FilterButton({ active, label, onClick }: { active: boolean; label: string; onClick: () => void }) {
-  return (
-    <button className={`filter-button ${active ? 'is-active' : ''}`} onClick={onClick} type="button">
-      {label}
-    </button>
-  );
-}
-
-function ShipmentDetail({ shipment, events }: { shipment?: Shipment; events: TrackingEvent[] }) {
+function ShipmentDetail({ shipment, events, highlight }: { shipment?: Shipment; events: TrackingEvent[]; highlight: boolean }) {
   if (!shipment) {
     return <EmptyState title="暂无运单" description="模拟数据加载后会展示运单详情。" />;
   }
@@ -120,12 +166,17 @@ function ShipmentDetail({ shipment, events }: { shipment?: Shipment; events: Tra
           当前位置
         </div>
         <div className="relative mt-4 h-44 overflow-hidden rounded-md border border-line map-grid">
+          {highlight ? (
+            <span
+              className="absolute h-8 w-8 -translate-x-1/2 -translate-y-1/2 animate-ping rounded-full border-2 border-red-500/70 bg-red-500/20"
+              style={projectGeoPoint(shipment.currentLocation)}
+            />
+          ) : null}
           <span
-            className="absolute h-4 w-4 rounded-full border-2 border-white bg-red-600 shadow-lg"
-            style={{
-              left: `${((shipment.currentLocation.lng - 100) / 28) * 100}%`,
-              top: `${(1 - (shipment.currentLocation.lat - 20) / 24) * 100}%`,
-            }}
+            className={`absolute h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-red-600 shadow-lg ${
+              highlight ? 'ring-4 ring-red-500/30' : ''
+            }`}
+            style={projectGeoPoint(shipment.currentLocation)}
           />
         </div>
         <p className="mt-3 text-xs text-muted">
