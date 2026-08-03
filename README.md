@@ -9,7 +9,7 @@ npm install
 npm run dev
 ```
 
-访问地址：http://localhost:18706
+访问地址：http://localhost:23001
 
 生产构建：
 

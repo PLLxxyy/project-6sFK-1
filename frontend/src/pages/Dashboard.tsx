@@ -2,6 +2,13 @@ import { AlertTriangle, PackageCheck, Truck, Warehouse } from 'lucide-react';
 import { EChart, ShipmentTrendChart } from '../components/charts';
 import { AlertBanner, StatCard, StatusRing } from '../components/common';
 import { statusColors } from '../constants/chartColors';
+import {
+  DELAY_ALERT_DANGER_COUNT,
+  DELAY_WARNING_HOURS,
+  DELAY_WARNING_MS,
+  HIGH_CAPACITY_RATIO,
+  WAREHOUSE_TOP_COUNT,
+} from '../constants/thresholds';
 import { useChartTheme } from '../hooks/useChartTheme';
 import { useFleetStore } from '../stores/fleetStore';
 import { useShipmentStore } from '../stores/shipmentStore';
@@ -18,9 +25,9 @@ export function Dashboard() {
   const inTransit = shipments.filter((shipment) => shipment.status === ShipmentStatus.InTransit).length;
   const delayed = shipments.filter((shipment) => {
     const eta = new Date(shipment.etaTime).getTime();
-    return shipment.status !== ShipmentStatus.Delivered && eta < Date.now() + 36 * 60 * 60 * 1000;
+    return shipment.status !== ShipmentStatus.Delivered && eta < Date.now() + DELAY_WARNING_MS;
   }).length;
-  const highCapacity = warehouses.filter((warehouse) => warehouse.usedCapacityM3 / warehouse.totalCapacityM3 > 0.85).length;
+  const highCapacity = warehouses.filter((warehouse) => warehouse.usedCapacityM3 / warehouse.totalCapacityM3 > HIGH_CAPACITY_RATIO).length;
   const fleetOnRoute = fleet.filter((vehicle) => vehicle.status === VehicleStatus.OnRoute).length;
 
   const topWarehouseOption = {
@@ -37,7 +44,7 @@ export function Dashboard() {
       data: warehouses
         .slice()
         .sort((a, b) => b.usedCapacityM3 / b.totalCapacityM3 - a.usedCapacityM3 / a.totalCapacityM3)
-        .slice(0, 10)
+        .slice(0, WAREHOUSE_TOP_COUNT)
         .map((warehouse) => warehouse.name.replace('枢纽', '')),
       axisLabel: { rotate: 32, color: theme.mutedTextColor, interval: 0 },
       axisLine: { lineStyle: { color: theme.gridColor } },
@@ -55,7 +62,7 @@ export function Dashboard() {
         data: warehouses
           .slice()
           .sort((a, b) => b.usedCapacityM3 / b.totalCapacityM3 - a.usedCapacityM3 / a.totalCapacityM3)
-          .slice(0, 10)
+          .slice(0, WAREHOUSE_TOP_COUNT)
           .map((warehouse) => Math.round((warehouse.usedCapacityM3 / warehouse.totalCapacityM3) * 100)),
       },
     ],
@@ -86,22 +93,22 @@ export function Dashboard() {
       {shipmentError ? <AlertBanner tone="info" title="本地数据回退" message={shipmentError.message} /> : null}
 
       <AlertBanner
-        tone={delayed > 4 ? 'danger' : 'warning'}
+        tone={delayed > DELAY_ALERT_DANGER_COUNT ? 'danger' : 'warning'}
         title={`延误预警 ${delayed} 单`}
-        message="预计 36 小时内到达但尚未签收的运单已进入重点跟踪队列。"
+        message={`预计 ${DELAY_WARNING_HOURS} 小时内到达但尚未签收的运单已进入重点跟踪队列。`}
       />
 
       <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         <StatCard label="今日在途运单" value={inTransit} helper="含公路、铁路、海运、空运" icon={<Truck className="h-5 w-5" />} />
         <StatCard label="延误预警" value={delayed} helper="ETA 临近或已超时" trend="up" icon={<AlertTriangle className="h-5 w-5" />} />
-        <StatCard label="高位仓容量" value={highCapacity} helper="占用率超过 85%" trend="up" icon={<Warehouse className="h-5 w-5" />} />
+        <StatCard label="高位仓容量" value={highCapacity} helper={`占用率超过 ${Math.round(HIGH_CAPACITY_RATIO * 100)}%`} trend="up" icon={<Warehouse className="h-5 w-5" />} />
         <StatCard label="执行中车辆" value={fleetOnRoute} helper="已绑定在途运单" icon={<PackageCheck className="h-5 w-5" />} />
       </section>
 
       <section className="grid gap-5 xl:grid-cols-[1.45fr_0.95fr]">
         <article className="panel p-5">
           <div className="section-title">
-            <h2>仓库容量 TOP10</h2>
+            <h2>仓库容量 TOP{WAREHOUSE_TOP_COUNT}</h2>
             <span>按占用率排序</span>
           </div>
           <EChart option={topWarehouseOption} height={320} />
