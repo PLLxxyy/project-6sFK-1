@@ -1,15 +1,18 @@
 import { BadgeDollarSign, CircleAlert, ReceiptText } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import { EChart, CostPieChart } from '../components/charts';
 import { AlertBanner, StatCard } from '../components/common';
+import { ANOMALY_DISPLAY_COUNT, UNIT_COST_THRESHOLD } from '../constants/businessThresholds';
 import { useChartTheme } from '../hooks/useChartTheme';
 import { useCostStore } from '../stores/costStore';
 import { useShipmentStore } from '../stores/shipmentStore';
-import { CostType, COST_TYPE_LABELS } from '../types/enums';
+import { CostType, COST_TYPE_LABELS, ShipmentStatus } from '../types/enums';
 import { formatDate } from '../utils/date';
 
 export function CostAnalytics() {
   const costs = useCostStore((state) => state.costs);
   const shipments = useShipmentStore((state) => state.shipments);
+  const navigate = useNavigate();
   const theme = useChartTheme();
   const totalCost = costs.reduce((sum, cost) => sum + cost.amount, 0);
   const avgCost = shipments.length ? Math.round(totalCost / shipments.length) : 0;
@@ -21,7 +24,11 @@ export function CostAnalytics() {
       unitCost: shipment.weightKg ? shipmentCost / shipment.weightKg : 0,
     };
   });
-  const anomalies = costByShipment.filter((item) => item.unitCost > 2.2).slice(0, 4);
+  const anomalies = costByShipment.filter((item) => item.unitCost > UNIT_COST_THRESHOLD).slice(0, ANOMALY_DISPLAY_COUNT);
+
+  const drillToShipment = (shipmentId: string, status: ShipmentStatus) => {
+    navigate(`/shipments?shipment=${shipmentId}&status=${status}`);
+  };
 
   const monthlyBuckets = new Map<string, number>();
   costs.forEach((cost) => {
@@ -112,7 +119,8 @@ export function CostAnalytics() {
         <AlertBanner
           tone="danger"
           title={`异常成本 ${anomalies.length} 单`}
-          message={`${anomalies[0].shipment.waybillNo} 单位成本 ¥${anomalies[0].unitCost.toFixed(2)}/kg，高于监控阈值。`}
+          message={`${anomalies[0].shipment.waybillNo} 单位成本 ¥${anomalies[0].unitCost.toFixed(2)}/kg，高于监控阈值 ¥${UNIT_COST_THRESHOLD}/kg。`}
+          onClick={() => drillToShipment(anomalies[0].shipment.id, anomalies[0].shipment.status)}
         />
       ) : null}
 
@@ -156,11 +164,16 @@ export function CostAnalytics() {
             <span>总成本</span>
           </div>
           {anomalies.map((item) => (
-            <div className="data-row grid-cols-[0.9fr_0.7fr_0.7fr]" key={item.shipment.id}>
+            <button
+              className="data-row grid-cols-[0.9fr_0.7fr_0.7fr] w-full text-left transition-colors hover:bg-panel-muted"
+              key={item.shipment.id}
+              onClick={() => drillToShipment(item.shipment.id, item.shipment.status)}
+              type="button"
+            >
               <span><strong>{item.shipment.waybillNo}</strong><small>{item.shipment.cargoName}</small></span>
               <span>¥{item.unitCost.toFixed(2)}/kg</span>
               <span>¥{item.cost.toLocaleString('zh-CN')}</span>
-            </div>
+            </button>
           ))}
         </article>
       </section>

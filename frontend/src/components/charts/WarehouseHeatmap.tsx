@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { TOP_WAREHOUSE_COUNT } from '../../constants/businessThresholds';
 import { useChartTheme } from '../../hooks/useChartTheme';
 import { WarehouseCapacity } from '../../types';
 import { EChart } from './EChart';
@@ -11,9 +12,9 @@ export function WarehouseHeatmap({ warehouses }: WarehouseHeatmapProps) {
   const theme = useChartTheme();
 
   const option = useMemo(() => {
-    const warehouseNames = warehouses.slice(0, 10).map((warehouse) => warehouse.name.replace('枢纽', ''));
+    const warehouseNames = warehouses.slice(0, TOP_WAREHOUSE_COUNT).map((warehouse) => warehouse.name.replace('枢纽', ''));
     const zoneNames = warehouses[0]?.zones.map((zone) => zone.name) ?? [];
-    const values = warehouses.slice(0, 10).flatMap((warehouse, warehouseIndex) =>
+    const values = warehouses.slice(0, TOP_WAREHOUSE_COUNT).flatMap((warehouse, warehouseIndex) =>
       warehouse.zones.map((zone, zoneIndex) => [warehouseIndex, zoneIndex, zone.occupancyRate]),
     );
 
@@ -62,7 +63,7 @@ export function WarehouseHeatmap({ warehouses }: WarehouseHeatmapProps) {
         },
       ],
     };
-  }, [theme, warehouses]);
+  }, [theme, warehouses, TOP_WAREHOUSE_COUNT]);
 
   return <EChart option={option} height={330} />;
 }
