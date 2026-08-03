@@ -1,6 +1,7 @@
 import { Boxes, Gauge, ThermometerSun } from 'lucide-react';
 import { EChart, WarehouseHeatmap } from '../components/charts';
 import { HeatmapCell, StatCard } from '../components/common';
+import { TOP_WAREHOUSE_COUNT } from '../constants/businessThresholds';
 import { useChartTheme } from '../hooks/useChartTheme';
 import { useWarehouseStore } from '../stores/warehouseStore';
 
@@ -81,7 +82,7 @@ export function WarehouseAnalytics() {
             {warehouses
               .flatMap((warehouse) => warehouse.zones.map((zone) => ({ warehouse: warehouse.name, ...zone })))
               .sort((a, b) => b.occupancyRate - a.occupancyRate)
-              .slice(0, 12)
+              .slice(0, TOP_WAREHOUSE_COUNT)
               .map((zone) => (
                 <HeatmapCell key={`${zone.warehouse}-${zone.name}`} label={`${zone.warehouse.replace('枢纽', '')} · ${zone.name}`} value={zone.occupancyRate} />
               ))}

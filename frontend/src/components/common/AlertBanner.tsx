@@ -1,4 +1,4 @@
-import { AlertTriangle, Info, ShieldAlert } from 'lucide-react';
+import { AlertTriangle, ChevronRight, Info, ShieldAlert } from 'lucide-react';
 import { ReactNode } from 'react';
 
 interface AlertBannerProps {
@@ -6,6 +6,7 @@ interface AlertBannerProps {
   message: string;
   tone?: 'warning' | 'danger' | 'info';
   action?: ReactNode;
+  onClick?: () => void;
 }
 
 const toneMap = {
@@ -23,11 +24,12 @@ const toneMap = {
   },
 };
 
-export function AlertBanner({ title, message, tone = 'warning', action }: AlertBannerProps) {
+export function AlertBanner({ title, message, tone = 'warning', action, onClick }: AlertBannerProps) {
   const Icon = toneMap[tone].icon;
+  const isInteractive = typeof onClick === 'function';
 
-  return (
-    <div className={`flex items-start justify-between gap-4 rounded-lg border p-4 ${toneMap[tone].className}`}>
+  const content = (
+    <>
       <div className="flex min-w-0 gap-3">
         <Icon className="mt-0.5 h-5 w-5 shrink-0" />
         <div className="min-w-0">
@@ -35,7 +37,29 @@ export function AlertBanner({ title, message, tone = 'warning', action }: AlertB
           <p className="mt-1 text-sm leading-6 opacity-85">{message}</p>
         </div>
       </div>
-      {action ? <div className="shrink-0">{action}</div> : null}
+      {isInteractive ? (
+        <ChevronRight className="h-5 w-5 shrink-0 self-center opacity-60" />
+      ) : action ? (
+        <div className="shrink-0">{action}</div>
+      ) : null}
+    </>
+  );
+
+  if (isInteractive) {
+    return (
+      <button
+        className={`flex w-full items-start justify-between gap-4 rounded-lg border p-4 text-left transition-opacity hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${toneMap[tone].className}`}
+        onClick={onClick}
+        type="button"
+      >
+        {content}
+      </button>
+    );
+  }
+
+  return (
+    <div className={`flex items-start justify-between gap-4 rounded-lg border p-4 ${toneMap[tone].className}`}>
+      {content}
     </div>
   );
 }

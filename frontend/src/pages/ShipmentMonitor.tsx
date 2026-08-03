@@ -1,6 +1,8 @@
 import { MapPin } from 'lucide-react';
-import { useMemo, useState } from 'react';
-import { EmptyState, StatusBadge, Timeline } from '../components/common';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { EmptyState, StatusBadge, StatusFilterGroup, Timeline } from '../components/common';
+import { projectGeoPoint } from '../constants/mapProjection';
 import { useFilters } from '../hooks/useFilters';
 import { useShipmentStore } from '../stores/shipmentStore';
 import { Shipment, TrackingEvent } from '../types';
@@ -10,16 +12,47 @@ import { formatWeight } from '../utils/formatWeight';
 
 type ShipmentFilter = ShipmentStatus | 'All';
 
+function isValidStatus(value: string | null): value is ShipmentStatus {
+  return value !== null && Object.values(ShipmentStatus).includes(value as ShipmentStatus);
+}
+
 export function ShipmentMonitor() {
   const shipments = useShipmentStore((state) => state.shipments);
   const trackingEvents = useShipmentStore((state) => state.trackingEvents);
-  const { active, setActive } = useFilters<ShipmentFilter>('All');
+  const [searchParams] = useSearchParams();
+
+  const drillStatus = searchParams.get('status');
+  const drillShipmentId = searchParams.get('shipment');
+  const initialFilter: ShipmentFilter = isValidStatus(drillStatus) ? drillStatus : 'All';
+
+  const { active, setActive } = useFilters<ShipmentFilter>(initialFilter);
   const filteredShipments = useMemo(
     () => (active === 'All' ? shipments : shipments.filter((shipment) => shipment.status === active)),
     [active, shipments],
   );
   const [selectedId, setSelectedId] = useState<string>();
+  const listRef = useRef<HTMLDivElement>(null);
+  const itemRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
+
+  useEffect(() => {
+    if (isValidStatus(drillStatus)) {
+      setActive(drillStatus);
+    }
+  }, [drillStatus, setActive]);
+
+  useEffect(() => {
+    if (drillShipmentId) {
+      setSelectedId(drillShipmentId);
+      const raf = requestAnimationFrame(() => {
+        const el = itemRefs.current.get(drillShipmentId);
+        el?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      });
+      return () => cancelAnimationFrame(raf);
+    }
+  }, [drillShipmentId]);
+
   const selected = filteredShipments.find((shipment) => shipment.id === selectedId) ?? filteredShipments[0];
+  const isDrillHighlight = !!drillShipmentId && selected?.id === drillShipmentId;
   const selectedEvents = trackingEvents
     .filter((event) => event.shipmentId === selected?.id)
     .sort((a, b) => new Date(a.time).getTime() - new Date(b.time).getTime());
@@ -34,17 +67,13 @@ export function ShipmentMonitor() {
         <p>按状态切换运单池，查看物流时间线和当前位置点。</p>
       </header>
 
-      <div className="flex flex-wrap gap-2">
-        <FilterButton active={active === 'All'} onClick={() => setActive('All')} label={`全部 ${shipments.length}`} />
-        {Object.values(ShipmentStatus).map((status) => (
-          <FilterButton
-            active={active === status}
-            key={status}
-            label={`${SHIPMENT_STATUS_LABELS[status]} ${shipments.filter((shipment) => shipment.status === status).length}`}
-            onClick={() => setActive(status)}
-          />
-        ))}
-      </div>
+      <StatusFilterGroup
+        items={shipments}
+        statuses={Object.values(ShipmentStatus)}
+        labels={SHIPMENT_STATUS_LABELS}
+        active={active}
+        onChange={setActive}
+      />
 
       <section className="grid gap-5 xl:grid-cols-[1.1fr_0.9fr]">
         <article className="panel overflow-hidden">
@@ -54,7 +83,7 @@ export function ShipmentMonitor() {
             <span>状态</span>
             <span>ETA</span>
           </div>
-          <div className="max-h-[640px] overflow-auto">
+          <div className="max-h-[640px] overflow-auto" ref={listRef}>
             {filteredShipments.length === 0 ? (
               <EmptyState title="没有匹配运单" description="切换状态筛选查看其他运输单。" />
             ) : (
@@ -63,6 +92,9 @@ export function ShipmentMonitor() {
                   className={`data-row grid-cols-[1.1fr_0.8fr_0.7fr_0.8fr] ${selected?.id === shipment.id ? 'is-selected' : ''}`}
                   key={shipment.id}
                   onClick={() => setSelectedId(shipment.id)}
+                  ref={(el) => {
+                    if (el) itemRefs.current.set(shipment.id, el);
+                  }}
                   type="button"
                 >
                   <span>
@@ -78,21 +110,13 @@ export function ShipmentMonitor() {
           </div>
         </article>
 
-        <ShipmentDetail shipment={selected} events={selectedEvents} />
+        <ShipmentDetail shipment={selected} events={selectedEvents} highlight={isDrillHighlight} />
       </section>
     </div>
   );
 }
 
-function FilterButton({ active, label, onClick }: { active: boolean; label: string; onClick: () => void }) {
-  return (
-    <button className={`filter-button ${active ? 'is-active' : ''}`} onClick={onClick} type="button">
-      {label}
-    </button>
-  );
-}
-
-function ShipmentDetail({ shipment, events }: { shipment?: Shipment; events: TrackingEvent[] }) {
+function ShipmentDetail({ shipment, events, highlight }: { shipment?: Shipment; events: TrackingEvent[]; highlight?: boolean }) {
   if (!shipment) {
     return <EmptyState title="暂无运单" description="模拟数据加载后会展示运单详情。" />;
   }
@@ -118,14 +142,18 @@ function ShipmentDetail({ shipment, events }: { shipment?: Shipment; events: Tra
         <div className="flex items-center gap-2 text-sm font-semibold text-strong">
           <MapPin className="h-4 w-4 text-accent" />
           当前位置
+          {highlight ? <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs text-red-700 dark:bg-red-500/20 dark:text-red-300">钻取定位</span> : null}
         </div>
         <div className="relative mt-4 h-44 overflow-hidden rounded-md border border-line map-grid">
+          {highlight ? (
+            <span
+              className="absolute h-4 w-4 animate-ping rounded-full bg-red-400/70"
+              style={projectGeoPoint(shipment.currentLocation)}
+            />
+          ) : null}
           <span
-            className="absolute h-4 w-4 rounded-full border-2 border-white bg-red-600 shadow-lg"
-            style={{
-              left: `${((shipment.currentLocation.lng - 100) / 28) * 100}%`,
-              top: `${(1 - (shipment.currentLocation.lat - 20) / 24) * 100}%`,
-            }}
+            className={`absolute h-4 w-4 rounded-full border-2 border-white shadow-lg ${highlight ? 'bg-red-500 ring-2 ring-red-300 ring-offset-1 ring-offset-map' : 'bg-red-600'}`}
+            style={projectGeoPoint(shipment.currentLocation)}
           />
         </div>
         <p className="mt-3 text-xs text-muted">

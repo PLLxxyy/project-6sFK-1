@@ -1,0 +1,11 @@
+export const DELAY_WARNING_HOURS = 36;
+
+export const DELAY_WARNING_MS = DELAY_WARNING_HOURS * 60 * 60 * 1000;
+
+export const HIGH_WAREHOUSE_OCCUPANCY = 0.85;
+
+export const UNIT_COST_THRESHOLD = 2.2;
+
+export const TOP_WAREHOUSE_COUNT = 10;
+
+export const ANOMALY_DISPLAY_COUNT = 4;
