@@ -1,8 +1,9 @@
 import { CalendarClock, GaugeCircle, Navigation } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { EChart, FleetStatusChart } from '../components/charts';
-import { EmptyState, StatCard, StatusBadge, StatusRing } from '../components/common';
+import { EmptyState, StatCard, StatusBadge, StatusFilterBar, StatusRing } from '../components/common';
 import { statusColors } from '../constants/chartColors';
+import { projectToStyle } from '../constants/geoProjection';
 import { useChartTheme } from '../hooks/useChartTheme';
 import { useFilters } from '../hooks/useFilters';
 import { useFleetStore } from '../stores/fleetStore';
@@ -44,17 +45,14 @@ export function FleetTracking() {
         <StatCard label="7 日内保养" value={fleet.filter((vehicle) => new Date(vehicle.nextMaintenanceDate).getTime() < Date.now() + 7 * 86400000).length} helper="需提前排班" trend="up" icon={<CalendarClock className="h-5 w-5" />} />
       </section>
 
-      <div className="flex flex-wrap gap-2">
-        <FilterButton active={active === 'All'} label={`全部 ${fleet.length}`} onClick={() => setActive('All')} />
-        {Object.values(VehicleStatus).map((status) => (
-          <FilterButton
-            active={active === status}
-            key={status}
-            label={`${VEHICLE_STATUS_LABELS[status]} ${fleet.filter((vehicle) => vehicle.status === status).length}`}
-            onClick={() => setActive(status)}
-          />
-        ))}
-      </div>
+      <StatusFilterBar
+        statuses={Object.values(VehicleStatus)}
+        labels={VEHICLE_STATUS_LABELS}
+        countOf={(status) => fleet.filter((vehicle) => vehicle.status === status).length}
+        totalCount={fleet.length}
+        active={active}
+        onChange={setActive}
+      />
 
       <section className="grid gap-5 xl:grid-cols-[1fr_1.05fr]">
         <article className="panel overflow-hidden">
@@ -93,8 +91,7 @@ export function FleetTracking() {
                 key={vehicle.plateNo}
                 style={{
                   background: statusColors[vehicle.status],
-                  left: `${((vehicle.currentLocation.lng - 100) / 28) * 100}%`,
-                  top: `${(1 - (vehicle.currentLocation.lat - 20) / 24) * 100}%`,
+                  ...projectToStyle(vehicle.currentLocation),
                 }}
                 title={vehicle.plateNo}
               />
@@ -116,14 +113,6 @@ export function FleetTracking() {
         <VehicleDetail vehicle={selected} activeShipment={activeShipment} />
       </section>
     </div>
-  );
-}
-
-function FilterButton({ active, label, onClick }: { active: boolean; label: string; onClick: () => void }) {
-  return (
-    <button className={`filter-button ${active ? 'is-active' : ''}`} onClick={onClick} type="button">
-      {label}
-    </button>
   );
 }
 

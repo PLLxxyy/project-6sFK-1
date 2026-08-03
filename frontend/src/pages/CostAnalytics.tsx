@@ -1,6 +1,9 @@
 import { BadgeDollarSign, CircleAlert, ReceiptText } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import { EChart, CostPieChart } from '../components/charts';
 import { AlertBanner, StatCard } from '../components/common';
+import { COST_ANOMALY_LIMIT, UNIT_COST_ANOMALY } from '../constants/thresholds';
+import { SHIPMENT_DRILLDOWN_STATE_KEY } from '../constants/navigation';
 import { useChartTheme } from '../hooks/useChartTheme';
 import { useCostStore } from '../stores/costStore';
 import { useShipmentStore } from '../stores/shipmentStore';
@@ -10,6 +13,7 @@ import { formatDate } from '../utils/date';
 export function CostAnalytics() {
   const costs = useCostStore((state) => state.costs);
   const shipments = useShipmentStore((state) => state.shipments);
+  const navigate = useNavigate();
   const theme = useChartTheme();
   const totalCost = costs.reduce((sum, cost) => sum + cost.amount, 0);
   const avgCost = shipments.length ? Math.round(totalCost / shipments.length) : 0;
@@ -21,7 +25,7 @@ export function CostAnalytics() {
       unitCost: shipment.weightKg ? shipmentCost / shipment.weightKg : 0,
     };
   });
-  const anomalies = costByShipment.filter((item) => item.unitCost > 2.2).slice(0, 4);
+  const anomalies = costByShipment.filter((item) => item.unitCost > UNIT_COST_ANOMALY).slice(0, COST_ANOMALY_LIMIT);
 
   const monthlyBuckets = new Map<string, number>();
   costs.forEach((cost) => {
@@ -112,7 +116,17 @@ export function CostAnalytics() {
         <AlertBanner
           tone="danger"
           title={`异常成本 ${anomalies.length} 单`}
-          message={`${anomalies[0].shipment.waybillNo} 单位成本 ¥${anomalies[0].unitCost.toFixed(2)}/kg，高于监控阈值。`}
+          message={`${anomalies[0].shipment.waybillNo} 单位成本 ¥${anomalies[0].unitCost.toFixed(2)}/kg，高于监控阈值。点击查看该运单。`}
+          onClick={() =>
+            navigate('/shipments', {
+              state: {
+                [SHIPMENT_DRILLDOWN_STATE_KEY]: {
+                  shipmentId: anomalies[0].shipment.id,
+                  status: anomalies[0].shipment.status,
+                },
+              },
+            })
+          }
         />
       ) : null}
 

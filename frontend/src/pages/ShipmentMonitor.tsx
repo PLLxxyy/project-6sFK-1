@@ -1,6 +1,9 @@
 import { MapPin } from 'lucide-react';
-import { useMemo, useState } from 'react';
-import { EmptyState, StatusBadge, Timeline } from '../components/common';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { EmptyState, StatusBadge, StatusFilterBar, Timeline } from '../components/common';
+import { projectToStyle } from '../constants/geoProjection';
+import { SHIPMENT_DRILLDOWN_STATE_KEY, ShipmentDrilldown } from '../constants/navigation';
 import { useFilters } from '../hooks/useFilters';
 import { useShipmentStore } from '../stores/shipmentStore';
 import { Shipment, TrackingEvent } from '../types';
@@ -24,6 +27,35 @@ export function ShipmentMonitor() {
     .filter((event) => event.shipmentId === selected?.id)
     .sort((a, b) => new Date(a.time).getTime() - new Date(b.time).getTime());
 
+  // 成本分析页钻取跳转：驱动分组筛选、选中目标运单，并滚动到列表可见位置。
+  const location = useLocation();
+  const navigate = useNavigate();
+  const selectedRowRef = useRef<HTMLButtonElement>(null);
+  const [pendingScrollId, setPendingScrollId] = useState<string>();
+  // 钻取命中的运单：用于在地图点位上呈现高亮，用户手动切换选中后清除。
+  const [drilledId, setDrilledId] = useState<string>();
+
+  useEffect(() => {
+    const drilldown = (location.state as Record<string, ShipmentDrilldown> | null)?.[SHIPMENT_DRILLDOWN_STATE_KEY];
+    if (!drilldown) {
+      return;
+    }
+    // 用运单自身状态驱动既有共享筛选组件呈现选中态，保证该运单在筛选后可见。
+    setActive(drilldown.status);
+    setSelectedId(drilldown.shipmentId);
+    setPendingScrollId(drilldown.shipmentId);
+    setDrilledId(drilldown.shipmentId);
+    // 消费一次性钻取意图，避免用户后续手动切换筛选时被重复应用。
+    navigate(location.pathname, { replace: true, state: null });
+  }, [location.key, location.pathname, location.state, navigate, setActive]);
+
+  useEffect(() => {
+    if (pendingScrollId && selected?.id === pendingScrollId && selectedRowRef.current) {
+      selectedRowRef.current.scrollIntoView({ block: 'nearest' });
+      setPendingScrollId(undefined);
+    }
+  }, [pendingScrollId, selected?.id]);
+
   return (
     <div className="space-y-6" data-page="shipments">
       <header className="page-heading">
@@ -34,17 +66,14 @@ export function ShipmentMonitor() {
         <p>按状态切换运单池，查看物流时间线和当前位置点。</p>
       </header>
 
-      <div className="flex flex-wrap gap-2">
-        <FilterButton active={active === 'All'} onClick={() => setActive('All')} label={`全部 ${shipments.length}`} />
-        {Object.values(ShipmentStatus).map((status) => (
-          <FilterButton
-            active={active === status}
-            key={status}
-            label={`${SHIPMENT_STATUS_LABELS[status]} ${shipments.filter((shipment) => shipment.status === status).length}`}
-            onClick={() => setActive(status)}
-          />
-        ))}
-      </div>
+      <StatusFilterBar
+        statuses={Object.values(ShipmentStatus)}
+        labels={SHIPMENT_STATUS_LABELS}
+        countOf={(status) => shipments.filter((shipment) => shipment.status === status).length}
+        totalCount={shipments.length}
+        active={active}
+        onChange={setActive}
+      />
 
       <section className="grid gap-5 xl:grid-cols-[1.1fr_0.9fr]">
         <article className="panel overflow-hidden">
@@ -62,7 +91,11 @@ export function ShipmentMonitor() {
                 <button
                   className={`data-row grid-cols-[1.1fr_0.8fr_0.7fr_0.8fr] ${selected?.id === shipment.id ? 'is-selected' : ''}`}
                   key={shipment.id}
-                  onClick={() => setSelectedId(shipment.id)}
+                  onClick={() => {
+                    setSelectedId(shipment.id);
+                    setDrilledId(undefined);
+                  }}
+                  ref={selected?.id === shipment.id ? selectedRowRef : undefined}
                   type="button"
                 >
                   <span>
@@ -78,21 +111,13 @@ export function ShipmentMonitor() {
           </div>
         </article>
 
-        <ShipmentDetail shipment={selected} events={selectedEvents} />
+        <ShipmentDetail shipment={selected} events={selectedEvents} highlighted={!!selected && selected.id === drilledId} />
       </section>
     </div>
   );
 }
 
-function FilterButton({ active, label, onClick }: { active: boolean; label: string; onClick: () => void }) {
-  return (
-    <button className={`filter-button ${active ? 'is-active' : ''}`} onClick={onClick} type="button">
-      {label}
-    </button>
-  );
-}
-
-function ShipmentDetail({ shipment, events }: { shipment?: Shipment; events: TrackingEvent[] }) {
+function ShipmentDetail({ shipment, events, highlighted = false }: { shipment?: Shipment; events: TrackingEvent[]; highlighted?: boolean }) {
   if (!shipment) {
     return <EmptyState title="暂无运单" description="模拟数据加载后会展示运单详情。" />;
   }
@@ -118,14 +143,22 @@ function ShipmentDetail({ shipment, events }: { shipment?: Shipment; events: Tra
         <div className="flex items-center gap-2 text-sm font-semibold text-strong">
           <MapPin className="h-4 w-4 text-accent" />
           当前位置
+          {highlighted ? (
+            <span className="ml-auto rounded-full bg-red-600/10 px-2 py-0.5 text-xs font-semibold text-red-600">
+              异常成本定位
+            </span>
+          ) : null}
         </div>
         <div className="relative mt-4 h-44 overflow-hidden rounded-md border border-line map-grid">
+          {highlighted ? (
+            <span
+              className="absolute -ml-2 -mt-2 h-8 w-8 animate-ping rounded-full bg-red-500/40"
+              style={projectToStyle(shipment.currentLocation)}
+            />
+          ) : null}
           <span
-            className="absolute h-4 w-4 rounded-full border-2 border-white bg-red-600 shadow-lg"
-            style={{
-              left: `${((shipment.currentLocation.lng - 100) / 28) * 100}%`,
-              top: `${(1 - (shipment.currentLocation.lat - 20) / 24) * 100}%`,
-            }}
+            className={`absolute h-4 w-4 rounded-full border-2 border-white bg-red-600 shadow-lg ${highlighted ? 'ring-4 ring-red-500/50' : ''}`}
+            style={projectToStyle(shipment.currentLocation)}
           />
         </div>
         <p className="mt-3 text-xs text-muted">

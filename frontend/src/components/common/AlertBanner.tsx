@@ -6,6 +6,7 @@ interface AlertBannerProps {
   message: string;
   tone?: 'warning' | 'danger' | 'info';
   action?: ReactNode;
+  onClick?: () => void;
 }
 
 const toneMap = {
@@ -23,11 +24,24 @@ const toneMap = {
   },
 };
 
-export function AlertBanner({ title, message, tone = 'warning', action }: AlertBannerProps) {
+export function AlertBanner({ title, message, tone = 'warning', action, onClick }: AlertBannerProps) {
   const Icon = toneMap[tone].icon;
 
+  const interactive = typeof onClick === 'function';
+
   return (
-    <div className={`flex items-start justify-between gap-4 rounded-lg border p-4 ${toneMap[tone].className}`}>
+    <div
+      className={`flex items-start justify-between gap-4 rounded-lg border p-4 ${toneMap[tone].className} ${interactive ? 'cursor-pointer transition hover:brightness-95' : ''}`}
+      onClick={onClick}
+      onKeyDown={interactive ? (event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          onClick?.();
+        }
+      } : undefined}
+      role={interactive ? 'button' : undefined}
+      tabIndex={interactive ? 0 : undefined}
+    >
       <div className="flex min-w-0 gap-3">
         <Icon className="mt-0.5 h-5 w-5 shrink-0" />
         <div className="min-w-0">
