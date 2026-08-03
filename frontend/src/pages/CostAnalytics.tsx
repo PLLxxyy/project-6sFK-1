@@ -1,6 +1,8 @@
 import { BadgeDollarSign, CircleAlert, ReceiptText } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import { EChart, CostPieChart } from '../components/charts';
 import { AlertBanner, StatCard } from '../components/common';
+import { ANOMALY_COST_DISPLAY_LIMIT, UNIT_COST_THRESHOLD } from '../constants/businessThresholds';
 import { useChartTheme } from '../hooks/useChartTheme';
 import { useCostStore } from '../stores/costStore';
 import { useShipmentStore } from '../stores/shipmentStore';
@@ -11,6 +13,7 @@ export function CostAnalytics() {
   const costs = useCostStore((state) => state.costs);
   const shipments = useShipmentStore((state) => state.shipments);
   const theme = useChartTheme();
+  const navigate = useNavigate();
   const totalCost = costs.reduce((sum, cost) => sum + cost.amount, 0);
   const avgCost = shipments.length ? Math.round(totalCost / shipments.length) : 0;
   const costByShipment = shipments.map((shipment) => {
@@ -21,7 +24,7 @@ export function CostAnalytics() {
       unitCost: shipment.weightKg ? shipmentCost / shipment.weightKg : 0,
     };
   });
-  const anomalies = costByShipment.filter((item) => item.unitCost > 2.2).slice(0, 4);
+  const anomalies = costByShipment.filter((item) => item.unitCost > UNIT_COST_THRESHOLD).slice(0, ANOMALY_COST_DISPLAY_LIMIT);
 
   const monthlyBuckets = new Map<string, number>();
   costs.forEach((cost) => {
@@ -113,6 +116,10 @@ export function CostAnalytics() {
           tone="danger"
           title={`异常成本 ${anomalies.length} 单`}
           message={`${anomalies[0].shipment.waybillNo} 单位成本 ¥${anomalies[0].unitCost.toFixed(2)}/kg，高于监控阈值。`}
+          onClick={() => {
+            const target = anomalies[0].shipment;
+            navigate(`/shipments?status=${target.status}&waybill=${target.id}`);
+          }}
         />
       ) : null}
 

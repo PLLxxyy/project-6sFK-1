@@ -4,5 +4,7 @@ export * from './ErrorBoundary';
 export * from './HeatmapCell';
 export * from './StatCard';
 export * from './StatusBadge';
+export * from './StatusFilterButton';
+export * from './StatusFilterGroup';
 export * from './StatusRing';
 export * from './Timeline';

@@ -1,6 +1,7 @@
 import { Boxes, Gauge, ThermometerSun } from 'lucide-react';
 import { EChart, WarehouseHeatmap } from '../components/charts';
 import { HeatmapCell, StatCard } from '../components/common';
+import { HIGH_WAREHOUSE_OCCUPANCY, TOP_WAREHOUSE_LIMIT } from '../constants/businessThresholds';
 import { useChartTheme } from '../hooks/useChartTheme';
 import { useWarehouseStore } from '../stores/warehouseStore';
 
@@ -39,7 +40,7 @@ export function WarehouseAnalytics() {
       axisLabel: { color: theme.mutedTextColor, formatter: '{value}%' },
       splitLine: { lineStyle: { color: theme.gridColor } },
     },
-    series: warehouses.slice(0, 4).map((warehouse) => ({
+    series: warehouses.slice(0, TOP_WAREHOUSE_LIMIT).map((warehouse) => ({
       name: warehouse.name.replace('枢纽', ''),
       type: 'line',
       smooth: true,
@@ -59,7 +60,7 @@ export function WarehouseAnalytics() {
 
       <section className="grid gap-4 md:grid-cols-3">
         <StatCard label="总容量" value={`${Math.round(totalCapacity / 1000)}k m³`} helper="全网仓容合计" icon={<Boxes className="h-5 w-5" />} />
-        <StatCard label="平均占用率" value={`${avgOccupancy}%`} helper="按容量加权计算" trend={avgOccupancy > 80 ? 'up' : 'flat'} icon={<Gauge className="h-5 w-5" />} />
+        <StatCard label="平均占用率" value={`${avgOccupancy}%`} helper="按容量加权计算" trend={avgOccupancy > HIGH_WAREHOUSE_OCCUPANCY * 100 ? 'up' : 'flat'} icon={<Gauge className="h-5 w-5" />} />
         <StatCard label="最高压力仓" value={maxWarehouse ? `${Math.round((maxWarehouse.usedCapacityM3 / maxWarehouse.totalCapacityM3) * 100)}%` : '-'} helper={maxWarehouse?.name} trend="up" icon={<ThermometerSun className="h-5 w-5" />} />
       </section>
 
@@ -81,7 +82,7 @@ export function WarehouseAnalytics() {
             {warehouses
               .flatMap((warehouse) => warehouse.zones.map((zone) => ({ warehouse: warehouse.name, ...zone })))
               .sort((a, b) => b.occupancyRate - a.occupancyRate)
-              .slice(0, 12)
+              .slice(0, TOP_WAREHOUSE_LIMIT)
               .map((zone) => (
                 <HeatmapCell key={`${zone.warehouse}-${zone.name}`} label={`${zone.warehouse.replace('枢纽', '')} · ${zone.name}`} value={zone.occupancyRate} />
               ))}

@@ -1,0 +1,19 @@
+export const HOUR_MS = 60 * 60 * 1000;
+export const DAY_MS = 24 * HOUR_MS;
+
+export const DELAY_WARNING_HOURS = 36;
+export const DELAY_WARNING_WINDOW_MS = DELAY_WARNING_HOURS * HOUR_MS;
+
+export const HIGH_WAREHOUSE_OCCUPANCY = 0.85;
+
+export const UNIT_COST_THRESHOLD = 2.2;
+
+export const TOP_WAREHOUSE_LIMIT = 10;
+
+export const ANOMALY_COST_DISPLAY_LIMIT = 4;
+
+export const MAINTENANCE_WARNING_DAYS = 7;
+export const MAINTENANCE_WARNING_WINDOW_MS = MAINTENANCE_WARNING_DAYS * DAY_MS;
+
+export const WAREHOUSE_HEAT_CRITICAL = 88;
+export const WAREHOUSE_HEAT_WARNING = 76;
